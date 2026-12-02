@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""
+Start llama-server with the robot's settings; the process becomes llama-server, so roslaunch stops it directly.
+
+    start_llama_server --config $ROBOT_BRINGUP_PATH/parameters/llm/llm_model_server.yaml
+    LLAMA_SERVER_ROS_MODEL=qwen3.5-0.8b start_llama_server --config ...     # another downloaded model
+    start_llama_server --config ... --dry-run                                # print the command only
+"""
+
+import argparse
+import os
+import sys
+
+import rospy
+
+from llama_server_ros.launcher import LauncherError, build_command, find_model, load_settings, resources_folders
+
+
+def find_binary():
+    """The llama-server this package built: next to this script in an install space, else in the devel space"""
+    here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "llama-server")
+    if os.path.isfile(here):
+        return here
+    import roslib.packages
+
+    found = roslib.packages.find_node("llama_server_ros", "llama-server")
+    if not found:
+        raise LauncherError("llama-server is not built; run tue-make llama_server_ros")
+    return found[0]
+
+
+def share_folder():
+    try:
+        import rospkg
+
+        return rospkg.RosPack().get_path("llama_server_ros")
+    except Exception:
+        return None
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--config", required=True, help="the robot's llm_model_server.yaml")
+    parser.add_argument("--dry-run", action="store_true", help="print the command and stop")
+    # roslaunch adds __name:=... and __log:=... to a node's arguments; rospy.myargv removes them
+    args = parser.parse_args(rospy.myargv(argv))
+
+    try:
+        settings = load_settings(args.config)
+        model, mmproj = find_model(settings["model"], resources_folders(share_folder=share_folder()))
+        command = build_command(find_binary(), settings, model, mmproj)
+    except LauncherError as e:
+        print("start_llama_server: {}".format(e), file=sys.stderr)
+        return 2
+
+    print(
+        "start_llama_server: model {} as '{}' on {}:{}".format(
+            settings["model"], settings["alias"], settings["host"], settings["port"]
+        )
+    )
+    print(" ".join(command))
+    sys.stdout.flush()
+    if args.dry_run:
+        return 0
+    os.execv(command[0], command)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

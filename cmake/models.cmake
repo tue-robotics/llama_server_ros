@@ -13,6 +13,7 @@
 set(LLAMA_SERVER_ROS_CATALOGUE "")
 
 # Adds a model to the catalogue; downloads nothing.
+#catkin_lint: ignore_once literal_project_name
 #
 # Example:
 #   llama_server_ros_add_to_catalogue(qwen3.5-0.8b
@@ -23,7 +24,7 @@ function(llama_server_ros_add_to_catalogue name)
   cmake_parse_arguments(ARG "" "REPOSITORY;REVISION;MODEL;MODEL_SHA256;MMPROJ;MMPROJ_SHA256;LICENSE" "" ${ARGN})
   foreach(key REPOSITORY REVISION MODEL MODEL_SHA256 MMPROJ MMPROJ_SHA256 LICENSE)
     if(NOT ARG_${key})
-      message(FATAL_ERROR "llama_server_ros model ${name}: ${key} is missing")
+      message(FATAL_ERROR "${PROJECT_NAME} model ${name}: ${key} is missing")
     endif()
     set(LLAMA_SERVER_ROS_MODEL_${name}_${key} "${ARG_${key}}" PARENT_SCOPE)
   endforeach()
@@ -32,24 +33,47 @@ function(llama_server_ros_add_to_catalogue name)
   set(LLAMA_SERVER_ROS_CATALOGUE ${_catalogue} PARENT_SCOPE)
 endfunction()
 
-# Downloads a model of the catalogue into <resources>/<name>/, once.
+# Downloads a model of the catalogue into <resources>/<name>/, once. A file is downloaded to <file>.part and renamed
+# when its SHA256 is right, so an interrupted download never leaves a broken file under the name the launcher uses.
+#catkin_lint: ignore_once literal_project_name
 #
 # Example: llama_server_ros_download_model(qwen3.5-0.8b ${CMAKE_CURRENT_BINARY_DIR}/resources)
 #   -> resources/qwen3.5-0.8b/model.gguf and resources/qwen3.5-0.8b/mmproj.gguf
 function(llama_server_ros_download_model name resources)
   if(NOT name IN_LIST LLAMA_SERVER_ROS_CATALOGUE)
     string(REPLACE ";" ", " _known "${LLAMA_SERVER_ROS_CATALOGUE}")
-    message(FATAL_ERROR "llama_server_ros: unknown model '${name}' in LLAMA_SERVER_ROS_MODELS; known are ${_known}")
+    message(FATAL_ERROR "${PROJECT_NAME}: unknown model '${name}' in LLAMA_SERVER_ROS_MODELS; known are ${_known}")
   endif()
   set(_base "https://huggingface.co/${LLAMA_SERVER_ROS_MODEL_${name}_REPOSITORY}/resolve/${LLAMA_SERVER_ROS_MODEL_${name}_REVISION}")
   foreach(part MODEL MMPROJ)
     string(TOLOWER ${part} _file)
-    message(STATUS "llama_server_ros: ${name}: ${LLAMA_SERVER_ROS_MODEL_${name}_${part}}")
+    set(_target "${resources}/${name}/${_file}.gguf")
+    set(_sha256 "${LLAMA_SERVER_ROS_MODEL_${name}_${part}_SHA256}")
+    if(EXISTS "${_target}")
+      file(SHA256 "${_target}" _found)
+      if(_found STREQUAL _sha256)
+        continue()  # downloaded before
+      endif()
+      file(REMOVE "${_target}")
+    endif()
+    message(STATUS "${PROJECT_NAME}: downloading ${name}: ${LLAMA_SERVER_ROS_MODEL_${name}_${part}}")
     file(
-      DOWNLOAD "${_base}/${LLAMA_SERVER_ROS_MODEL_${name}_${part}}" "${resources}/${name}/${_file}.gguf"
-      EXPECTED_HASH "SHA256=${LLAMA_SERVER_ROS_MODEL_${name}_${part}_SHA256}"
+      DOWNLOAD "${_base}/${LLAMA_SERVER_ROS_MODEL_${name}_${part}}" "${_target}.part"
+      STATUS _status
       SHOW_PROGRESS
     )
+    # Checked here, not with EXPECTED_HASH: CMake goes on after that error, and the rename below would keep a bad file
+    list(GET _status 0 _code)
+    if(EXISTS "${_target}.part")
+      file(SHA256 "${_target}.part" _found)
+    else()
+      set(_found "")
+    endif()
+    if(NOT _code EQUAL 0 OR NOT _found STREQUAL _sha256)
+      file(REMOVE "${_target}.part")
+      message(FATAL_ERROR "${PROJECT_NAME}: downloading ${name} failed (${_status}; SHA256 ${_found}, expected ${_sha256})")
+    endif()
+    file(RENAME "${_target}.part" "${_target}")
   endforeach()
 endfunction()
 

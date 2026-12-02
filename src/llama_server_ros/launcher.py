@@ -6,7 +6,7 @@ The settings are a YAML file in the robot's bringup, ``<robot>_bringup/parameter
     model: qwen3.5-4b        # a model of the catalogue (cmake/models.cmake), downloaded on this machine
     alias: local             # the model's name in the API; llm_client.yaml's backend names it as its model
     host: 127.0.0.1          # 0.0.0.0 to serve other machines
-    port: 8080
+    port: 9931
     context: 32768           # tokens of all parallel requests together
     parallel: 2              # requests served at the same time (the planner and the VLM tools)
     gpu_layers: all          # layers on the GPU: all, auto or a number
@@ -26,7 +26,7 @@ DEFAULTS = {
     "model": None,
     "alias": "local",
     "host": "127.0.0.1",
-    "port": 8080,
+    "port": 9931,
     "context": 32768,
     "parallel": 2,
     "gpu_layers": "all",
@@ -63,6 +63,8 @@ def load_settings(path, environ=None):
         raise LauncherError("{} is no valid YAML: {}".format(path, e))
     if not isinstance(data, dict):
         raise LauncherError("{} must be a mapping of settings".format(path))
+    if any(not isinstance(key, str) for key in data):
+        raise LauncherError("{}: every setting needs a name, got {}".format(path, sorted(map(str, data))))
     unknown = set(data) - set(DEFAULTS)
     if unknown:
         raise LauncherError(
@@ -70,6 +72,12 @@ def load_settings(path, environ=None):
         )
 
     settings = dict(DEFAULTS, **data)
+    if not isinstance(settings["extra_arguments"], list):
+        raise LauncherError(
+            '{}: extra_arguments must be a list, e.g. ["--image-max-tokens", 512], got {!r}'.format(
+                path, settings["extra_arguments"]
+            )
+        )
     if environ.get(MODEL_VARIABLE):
         settings["model"] = environ[MODEL_VARIABLE]
     if not settings["model"]:
@@ -165,7 +173,7 @@ def build_command(binary, settings, model, mmproj):
 
     Example: build_command("llama-server", load_settings(...), "model.gguf", "mmproj.gguf") ->
     ["llama-server", "--model", "model.gguf", "--mmproj", "mmproj.gguf", "--alias", "local", "--host", "127.0.0.1",
-     "--port", "8080", "--ctx-size", "32768", "--parallel", "2", "--n-gpu-layers", "all", "--reasoning", "off",
+     "--port", "9931", "--ctx-size", "32768", "--parallel", "2", "--n-gpu-layers", "all", "--reasoning", "off",
      "--no-ui"]
 
     :param binary: path of llama-server

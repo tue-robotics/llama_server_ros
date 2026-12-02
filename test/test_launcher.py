@@ -102,7 +102,7 @@ class TestCommand(TempFolder):
 
         self.assertEqual("/bin/llama-server", command[0])
         self.assertEqual(
-            ("/r/m/model.gguf", "/r/m/mmproj.gguf", "local", "0.0.0.0", "8080", "16384", "2", "all", "off"),
+            ("/r/m/model.gguf", "/r/m/mmproj.gguf", "local", "0.0.0.0", "9931", "16384", "2", "all", "off"),
             tuple(
                 option(name)
                 for name in (

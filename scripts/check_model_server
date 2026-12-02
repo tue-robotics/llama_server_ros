@@ -2,8 +2,8 @@
 """
 Is the model server up, and what does it serve?
 
-    check_model_server                              http://localhost:8080
-    check_model_server --url http://hero2:8080 --wait 120    wait until it has loaded its model
+    check_model_server                              http://localhost:9931
+    check_model_server --url http://hero2:9931 --wait 120    wait until it has loaded its model
 
 Exit code 0 when it is ready, 1 when not.
 """
@@ -16,7 +16,7 @@ from llama_server_ros.server_health import ModelServer
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--url", default="http://localhost:8080", help="the server, without /v1")
+    parser.add_argument("--url", default="http://localhost:9931", help="the server, without /v1")
     parser.add_argument("--wait", type=float, default=0, help="seconds to wait for it to be ready")
     args = parser.parse_args()
 

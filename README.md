@@ -7,9 +7,12 @@ robot's planner and VLM tools reach it through [llm_client](https://github.com/t
 
 What the package does:
 
-- **Builds** a pinned llama.cpp release (the package version, source checked by SHA256) with CUDA for the GPU of the
-  machine that builds it (`LLAMA_SERVER_ROS_CUDA_ARCHITECTURES`, default `native`). Without `nvcc` on the `PATH` it
-  builds for the CPU and warns. Only `llama-server` is built, without its web page and without download support.
+- **Builds** a pinned llama.cpp release (the package version, source checked by SHA256), with CUDA when the CUDA
+  toolkit is found (as `yolo_onnx_ros` and `sam_onnx_ros` look for it; `-Dllama_server_ros_CUDA_ENABLED=OFF` for the
+  CPU), for the GPU of the machine that builds it (`llama_server_ros_CUDA_ARCHITECTURES`, default `native`). With the
+  toolkit but no GPU answering (CI's CUDA image, a broken driver) it compiles for our GPUs, 8.6 and 8.9. Without the
+  toolkit it builds for the CPU (slow). Only `llama-server` is built, without its web page and without download
+  support. In CI (`CI=true`) no model is downloaded.
 - **Downloads** the models of this machine once, from Hugging Face, pinned by revision and SHA256, into
   `<workspace>/build/llama_server_ros/resources/<name>/model.gguf` and `mmproj.gguf` (the vision projector). A file
   that is there with the right SHA256 is not downloaded again.
@@ -28,7 +31,7 @@ The catalogue is [cmake/models.cmake](cmake/models.cmake): Q4_K_M weights with a
 | `gemma-4-e4b` | Gemma 4 E4B | 6.0 GB | HERO2 candidate |
 
 Which ones a machine downloads: `LLAMA_SERVER_ROS_MODELS` (names separated by spaces, commas or `;`), set by the
-machine's tue-env target (HERO2: the candidates), or `-DLLAMA_SERVER_ROS_MODELS=...`; default `qwen3.5-0.8b`, and an
+machine's tue-env target (HERO2: the candidates), or `-DLLAMA_SERVER_ROS_MODELS=...` for that one configure; default `qwen3.5-0.8b`, and an
 empty list downloads nothing. After changing it:
 
 ```bash

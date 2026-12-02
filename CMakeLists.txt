@@ -13,30 +13,54 @@ set(LLAMA_CPP_VERSION ${${PROJECT_NAME}_VERSION})
 set(LLAMA_CPP_URL "https://github.com/ggml-org/llama.cpp/archive/refs/tags/v${LLAMA_CPP_VERSION}.tar.gz")
 set(LLAMA_CPP_SHA256 "370603b8d973f4c02cd68ff2b815859c0f71878a57075cf2758015ceb7fc7990")
 
-# -------------- CUDA: the GPU of the machine that builds, which is the machine that runs it ------------------#
-set(LLAMA_SERVER_ROS_CUDA_ARCHITECTURES "native" CACHE STRING "CUDA architectures for llama.cpp, e.g. native or 86;89")
+# -------------- CUDA: optional, as in yolo_onnx_ros and sam_onnx_ros ------------------#
+option(${PROJECT_NAME}_CUDA_ENABLED "Build llama.cpp with CUDA when the CUDA toolkit is available" ON)
+# The GPUs to compile for: native is the GPU of the machine that builds, which is the machine that runs it
+set(${PROJECT_NAME}_CUDA_ARCHITECTURES "native" CACHE STRING "CUDA architectures for llama.cpp, e.g. native or 86;89")
+# Without a GPU answering (CI's CUDA image on GitHub, a container without GPUs, a broken driver), native cannot be
+# used. Then only the GPU types we use are compiled, to keep CI fast: 8.6 (the RTX 3050 Laptop GPUs of our development
+# laptops) and 8.9 (HERO2's RTX 4090 Laptop GPU). llama.cpp's own default would cover every NVIDIA GPU but compiles for
+# about ten architectures, several times slower. Add the compute capability of any other GPU that is to run this build
+# (https://developer.nvidia.com/cuda-gpus), or set llama_server_ros_CUDA_ARCHITECTURES for that machine.
+set(_architectures_without_gpu "86;89")
 
-include(CheckLanguage)
-check_language(CUDA)
-if(CMAKE_CUDA_COMPILER)
-  message(STATUS "llama_server_ros: building llama.cpp with CUDA (${LLAMA_SERVER_ROS_CUDA_ARCHITECTURES})")
-  set(_cuda_args -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=${LLAMA_SERVER_ROS_CUDA_ARCHITECTURES})
+find_package(CUDAToolkit QUIET)
+
+if(${PROJECT_NAME}_CUDA_ENABLED AND CUDAToolkit_FOUND)
+  set(_architectures "${${PROJECT_NAME}_CUDA_ARCHITECTURES}")
+  if(_architectures STREQUAL "native")
+    execute_process(COMMAND nvidia-smi -L RESULT_VARIABLE _gpu_result OUTPUT_QUIET ERROR_QUIET TIMEOUT 10)
+    if(NOT _gpu_result EQUAL 0)
+      message(STATUS "No GPU answers (nvidia-smi), building CUDA for ${_architectures_without_gpu}")
+      set(_architectures "${_architectures_without_gpu}")
+    endif()
+  endif()
+  message(STATUS "Building llama.cpp with CUDA ${CUDAToolkit_VERSION} for ${_architectures}")
+  # A list (86;89) would be split into separate arguments: pass it with another separator (LIST_SEPARATOR below)
+  string(REPLACE ";" "|" _architectures "${_architectures}")
+  set(_cuda_args
+    -DGGML_CUDA=ON -DCMAKE_CUDA_COMPILER=${CUDAToolkit_NVCC_EXECUTABLE} -DCMAKE_CUDA_ARCHITECTURES=${_architectures})
 else()
-  message(WARNING "llama_server_ros: no CUDA compiler found, building llama.cpp for the CPU only (slow). "
-                  "Put /usr/local/cuda/bin on the PATH (the machine's tue-env target does, e.g. hero2) and rebuild "
-                  "with tue-make --force-cmake llama_server_ros.")
+  if(${PROJECT_NAME}_CUDA_ENABLED)
+    message(STATUS "CUDA toolkit not found, building llama.cpp for the CPU only (slow)")
+  endif()
   set(_cuda_args -DGGML_CUDA=OFF)
 endif()
 
 # -------------- Models: which ones this machine downloads ------------------#
-# -DLLAMA_SERVER_ROS_MODELS=..., else the environment variable of the same name (set by the machine's tue-env target,
-# e.g. hero2), else the small development model. Names of cmake/models.cmake, separated by ; , or spaces; an empty list
-# downloads nothing. After changing it: tue-make --force-cmake llama_server_ros
+# -DLLAMA_SERVER_ROS_MODELS=... (for this configure), else the environment variable of the same name (set by the
+# machine's tue-env target, e.g. hero2), else none in tue-env's CI (CI=true), else the small development model. Names of
+# cmake/models.cmake, separated by ; , or spaces; an empty list downloads nothing.
+# After changing it: tue-make --force-cmake llama_server_ros
 #catkin_lint: ignore env_var
 if(DEFINED LLAMA_SERVER_ROS_MODELS)
   set(_models "${LLAMA_SERVER_ROS_MODELS}")
+  # A -D applies to this configure only; otherwise it would stay in the cache and hide the environment variable
+  unset(LLAMA_SERVER_ROS_MODELS CACHE)
 elseif(DEFINED ENV{LLAMA_SERVER_ROS_MODELS})
   set(_models "$ENV{LLAMA_SERVER_ROS_MODELS}")
+elseif("$ENV{CI}" STREQUAL "true")
+  set(_models "")  # tue-env's CI: the tests need no model
 else()
   set(_models "qwen3.5-0.8b")
 endif()
@@ -69,6 +93,7 @@ set(LLAMA_SERVER_BINARY "${CATKIN_DEVEL_PREFIX}/${CATKIN_PACKAGE_BIN_DESTINATION
 include(ExternalProject)
 externalproject_add(${EP_NAME}
   URL ${LLAMA_CPP_URL}
+  LIST_SEPARATOR |
   URL_HASH SHA256=${LLAMA_CPP_SHA256}
   DOWNLOAD_NO_PROGRESS ON
   CMAKE_ARGS
@@ -106,7 +131,8 @@ endforeach()
 # The catalogue for the launcher, so it can tell which models exist and how to download one
 set(_catalogue_text "")
 foreach(_model ${LLAMA_SERVER_ROS_CATALOGUE})
-  string(APPEND _catalogue_text "${_model} ${LLAMA_SERVER_ROS_MODEL_${_model}_REPOSITORY} ${LLAMA_SERVER_ROS_MODEL_${_model}_MODEL}\n")
+  string(APPEND _catalogue_text
+    "${_model} ${LLAMA_SERVER_ROS_MODEL_${_model}_REPOSITORY} ${LLAMA_SERVER_ROS_MODEL_${_model}_MODEL}\n")
 endforeach()
 file(WRITE ${LLAMA_SERVER_ROS_RESOURCES}/catalogue.txt "${_catalogue_text}")
 

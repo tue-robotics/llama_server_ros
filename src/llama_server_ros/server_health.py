@@ -43,14 +43,14 @@ class ModelServer(object):
     A model server at an address, to ask how it is: up, loading its model, or ready with which model.
 
     Example:
-        server = ModelServer("http://localhost:8080")
+        server = ModelServer("http://localhost:9931")
         server.state().describe()          # "ready: models local, context 16384 tokens per request, vision yes"
         server.wait_until_ready(120)       # after a start, while the model loads
     """
 
     def __init__(self, url, timeout=3.0, session=None):
         """
-        :param url: its address without /v1, e.g. http://localhost:8080
+        :param url: its address without /v1, e.g. http://localhost:9931
         :param timeout: seconds per request
         :param session: requests.Session (tests give a fake); default requests
         """

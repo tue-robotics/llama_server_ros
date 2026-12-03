@@ -91,7 +91,7 @@ class TestCommand(TempFolder):
     def test_every_setting_becomes_its_option(self):
         settings = load_settings(
             self.settings_file(
-                "model: m\nhost: 0.0.0.0\ncontext: 16384\nextra_arguments: ['--image-max-tokens', 512]\n"
+                "model: m\nhost: 0.0.0.0\ncontext: 16384\ncache_ram: 512\nextra_arguments: ['--image-max-tokens', 512]\n"
             ),
             environ={},
         )
@@ -102,7 +102,7 @@ class TestCommand(TempFolder):
 
         self.assertEqual("/bin/llama-server", command[0])
         self.assertEqual(
-            ("/r/m/model.gguf", "/r/m/mmproj.gguf", "local", "0.0.0.0", "9931", "16384", "2", "all", "off"),
+            ("/r/m/model.gguf", "/r/m/mmproj.gguf", "local", "0.0.0.0", "9931", "16384", "2", "all", "off", "512"),
             tuple(
                 option(name)
                 for name in (
@@ -115,6 +115,7 @@ class TestCommand(TempFolder):
                     "--parallel",
                     "--n-gpu-layers",
                     "--reasoning",
+                    "--cache-ram",
                 )
             ),
         )

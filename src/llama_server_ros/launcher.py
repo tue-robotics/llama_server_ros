@@ -11,6 +11,7 @@ The settings are a YAML file in the robot's bringup, ``<robot>_bringup/parameter
     parallel: 2              # requests served at the same time (the planner and the VLM tools)
     gpu_layers: all          # layers on the GPU: all, auto or a number
     reasoning: "off"         # thinking off (36j); quoted, YAML reads a bare off as false
+    cache_ram: 1024          # MiB of RAM for prompts kept between requests (llama-server's own default 8192)
     extra_arguments: []      # more llama-server options, e.g. ["--image-max-tokens", "512"]
 
 ``$LLAMA_SERVER_ROS_MODEL`` overrides the model, e.g. the small model on a development machine.
@@ -31,6 +32,10 @@ DEFAULTS = {
     "parallel": 2,
     "gpu_layers": "all",
     "reasoning": "off",
+    # llama-server keeps the prompts of earlier requests in RAM to reuse them, up to 8192 MiB by default: with a new
+    # image in every VLM request that grows until the limit, which took 8 GB on a 14 GB machine and the kernel killed
+    # the server (2026-12-03). The instructions each slot reuses stay in that slot's own cache, apart from this.
+    "cache_ram": 1024,
     "extra_arguments": [],
 }
 MODEL_VARIABLE = "LLAMA_SERVER_ROS_MODEL"
@@ -174,7 +179,7 @@ def build_command(binary, settings, model, mmproj):
     Example: build_command("llama-server", load_settings(...), "model.gguf", "mmproj.gguf") ->
     ["llama-server", "--model", "model.gguf", "--mmproj", "mmproj.gguf", "--alias", "local", "--host", "127.0.0.1",
      "--port", "9931", "--ctx-size", "32768", "--parallel", "2", "--n-gpu-layers", "all", "--reasoning", "off",
-     "--no-ui"]
+     "--cache-ram", "1024", "--no-ui"]
 
     :param binary: path of llama-server
     :param settings: dict, see load_settings
@@ -193,6 +198,7 @@ def build_command(binary, settings, model, mmproj):
         "--parallel", str(settings["parallel"]),
         "--n-gpu-layers", str(settings["gpu_layers"]),
         "--reasoning", str(settings["reasoning"]),
+        "--cache-ram", str(settings["cache_ram"]),
         "--no-ui",
     ]  # fmt: skip
     return command + [str(argument) for argument in settings["extra_arguments"]]

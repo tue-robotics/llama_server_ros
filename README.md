@@ -56,7 +56,7 @@ rosrun llama_server_ros check_model_server --wait 120    # ready: models local, 
 launcher says which models are and how to download this one.
 
 Then `LLM_PROFILE=local` makes llm_client's jobs use it, e.g.
-`LLM_PROFILE=local rosrun action_server llm_smoke_test.py --ping`.
+`LLM_PROFILE=local rosrun action_server llm_smoke_eval.py --ping`.
 
 ## Tests
 
